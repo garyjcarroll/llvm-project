@@ -380,6 +380,53 @@ define <8 x i16> @vzext_movl_and_trunc_v4i64(<4 x i64> %x) {
   ret <8 x i16> %w
 }
 
+define <8 x i16> @vzext_movl_ssat_trunc_v2i64(<2 x i64> %a) {
+; CHECK-LABEL: vzext_movl_ssat_trunc_v2i64:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vpmovsqw %xmm0, %xmm0
+; CHECK-NEXT:    vpxor %xmm1, %xmm1, %xmm1
+; CHECK-NEXT:    vpblendd {{.*#+}} xmm0 = xmm0[0],xmm1[1,2,3]
+; CHECK-NEXT:    ret{{[l|q]}}
+  %lo = tail call <2 x i64> @llvm.smax.v2i64(<2 x i64> %a, <2 x i64> splat (i64 -32768))
+  %hi = tail call <2 x i64> @llvm.smin.v2i64(<2 x i64> %lo, <2 x i64> splat (i64 32767))
+  %t = trunc nsw <2 x i64> %hi to <2 x i16>
+  %w = shufflevector <2 x i16> %t, <2 x i16> <i16 0, i16 poison>, <8 x i32> <i32 0, i32 1, i32 2, i32 2, i32 2, i32 2, i32 2, i32 2>
+  ret <8 x i16> %w
+}
+
+define <8 x i16> @vzext_movl_usat_trunc_v2i64(<2 x i64> %a) {
+; CHECK-LABEL: vzext_movl_usat_trunc_v2i64:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vpmovusqw %xmm0, %xmm0
+; CHECK-NEXT:    vpxor %xmm1, %xmm1, %xmm1
+; CHECK-NEXT:    vpblendd {{.*#+}} xmm0 = xmm0[0],xmm1[1,2,3]
+; CHECK-NEXT:    ret{{[l|q]}}
+  %m = tail call <2 x i64> @llvm.umin.v2i64(<2 x i64> %a, <2 x i64> splat (i64 65535))
+  %t = trunc nuw <2 x i64> %m to <2 x i16>
+  %w = shufflevector <2 x i16> %t, <2 x i16> <i16 0, i16 poison>, <8 x i32> <i32 0, i32 1, i32 2, i32 2, i32 2, i32 2, i32 2, i32 2>
+  ret <8 x i16> %w
+}
+
+define <8 x i16> @vzext_movl_mask_cvtps2ph(<8 x i16> %passthru, <4 x float> %a, i8 %mask) {
+; X86-LABEL: vzext_movl_mask_cvtps2ph:
+; X86:       # %bb.0:
+; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    kmovd %eax, %k1
+; X86-NEXT:    vcvtps2ph $4, %xmm1, %xmm0 {%k1}
+; X86-NEXT:    vmovq {{.*#+}} xmm0 = xmm0[0],zero
+; X86-NEXT:    retl
+;
+; X64-LABEL: vzext_movl_mask_cvtps2ph:
+; X64:       # %bb.0:
+; X64-NEXT:    kmovd %edi, %k1
+; X64-NEXT:    vcvtps2ph $4, %xmm1, %xmm0 {%k1}
+; X64-NEXT:    vmovq {{.*#+}} xmm0 = xmm0[0],zero
+; X64-NEXT:    retq
+  %c = tail call <8 x i16> @llvm.x86.avx512.mask.vcvtps2ph.128(<4 x float> %a, i32 4, <8 x i16> %passthru, i8 %mask)
+  %w = shufflevector <8 x i16> %c, <8 x i16> <i16 0, i16 poison, i16 poison, i16 poison, i16 poison, i16 poison, i16 poison, i16 poison>, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 8, i32 8, i32 8, i32 8>
+  ret <8 x i16> %w
+}
+
 define <8 x i16> @permvar_add_vpmovdw_v8i16(<4 x i32> %x, <8 x i16> %y, <8 x i16> %idx) {
 ; CHECK-LABEL: permvar_add_vpmovdw_v8i16:
 ; CHECK:       # %bb.0:
